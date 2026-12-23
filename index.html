@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>산타 추적기 - 엘프 제트팩 피하기</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Jua & Noto Sans KR) -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js (효과음 합성용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        * {
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            box-sizing: border-box;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #a896ff;
+            transition: background 1.2s ease;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        .font-jua {
+            font-family: 'Jua', sans-serif;
+        }
+        .hud-circle-btn {
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .hud-circle-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+        }
+        .score-board {
+            background: linear-gradient(180deg, #6f2df5 0%, #5b1ae6 100%);
+            box-shadow: 0 5px 0 rgba(50, 10, 140, 0.4);
+        }
+        .countdown-board {
+            background: linear-gradient(180deg, #ff3e3e 0%, #e62b2b 100%);
+            box-shadow: 0 5px 0 rgba(140, 15, 15, 0.35);
+        }
+        /* 모바일 상단 노치(Safe Area) 대응 */
+        #hud {
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+            padding-left: max(0.75rem, env(safe-area-inset-left));
+            padding-right: max(0.75rem, env(safe-area-inset-right));
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 게임 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 상단 HUD -->
+    <div id="hud" class="fixed top-0 left-0 w-full p-3 sm:p-5 flex justify-between items-start pointer-events-none z-20">
+        <!-- 좌측: 홈, 음소거, 일시정지 버튼 -->
+        <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+            <button id="homeBtn" title="처음으로" class="hud-circle-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#ff4b3a] text-white flex items-center justify-center hover:bg-[#ff5e4f]">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                </svg>
+            </button>
+            <button id="muteBtn" title="소리 켜기/끄기" class="hud-circle-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#8e24aa] text-white flex items-center justify-center hover:bg-[#9c27b0]">
+                <svg id="soundOnIcon" class="w-5 h-5 sm:w-6 sm:h-6 hidden" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+                </svg>
+                <svg id="soundOffIcon" class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+                </svg>
+            </button>
+            <button id="pauseBtn" title="일시정지" class="hud-circle-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#ff4b3a] text-white flex items-center justify-center hover:bg-[#ff5e4f]">
+                <svg id="pauseIcon" class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                </svg>
+                <svg id="playIcon" class="w-5 h-5 sm:w-6 sm:h-6 hidden" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- 중앙: 시간 / 점수 / 레벨 보드 -->
+        <div class="score-board rounded-xl px-3 py-1.5 sm:px-6 sm:py-2 flex items-center gap-3 sm:gap-7 text-white pointer-events-auto">
+            <div class="text-center">
+                <div id="timeDisplay" class="font-bold text-base sm:text-2xl leading-none tracking-tight">0:45</div>
+                <div class="text-[9px] sm:text-xs font-medium opacity-90 mt-1">시간</div>
+            </div>
+            <div class="w-[1px] h-6 sm:h-7 bg-white/25"></div>
+            <div class="text-center">
+                <div id="scoreDisplay" class="font-bold text-base sm:text-2xl leading-none tracking-tight">0</div>
+                <div id="scoreLabel" class="text-[9px] sm:text-xs font-medium opacity-90 mt-1">점수</div>
+            </div>
+            <div class="w-[1px] h-6 sm:h-7 bg-white/25"></div>
+            <div class="text-center">
+                <div id="levelDisplay" class="font-bold text-base sm:text-2xl leading-none tracking-tight">1</div>
+                <div class="text-[9px] sm:text-xs font-medium opacity-90 mt-1">레벨</div>
+            </div>
+        </div>
+
+        <!-- 우측: 크리스마스 카운트다운 위젯 -->
+        <div class="countdown-board rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 hidden md:flex items-center gap-2.5 sm:gap-3.5 text-white">
+            <div class="text-center min-w-[26px]">
+                <div id="cdDays" class="font-jua text-lg sm:text-xl leading-none">01</div>
+                <div class="text-[9px] sm:text-[10px] opacity-90 mt-0.5">일</div>
+            </div>
+            <div class="text-center min-w-[26px]">
+                <div id="cdHours" class="font-jua text-lg sm:text-xl leading-none">02</div>
+                <div class="text-[9px] sm:text-[10px] opacity-90 mt-0.5">시간</div>
+            </div>
+            <div class="text-center min-w-[26px]">
+                <div id="cdMins" class="font-jua text-lg sm:text-xl leading-none">15</div>
+                <div class="text-[9px] sm:text-[10px] opacity-90 mt-0.5">분</div>
+            </div>
+            <div class="text-center min-w-[26px]">
+                <div id="cdSecs" class="font-jua text-lg sm:text-xl leading-none">33</div>
+                <div class="text-[9px] sm:text-[10px] opacity-90 mt-0.5">초</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 시작 화면 오버레이 -->
+    <div id="startOverlay" class="fixed inset-0 flex flex-col items-center justify-center bg-black/30 backdrop-blur-[2px] z-30 p-4">
+        <div class="bg-white/95 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl border-4 border-[#6f2df5]">
+            <div class="text-5xl mb-2">🎅🚀</div>
+            <h1 class="font-jua text-3xl sm:text-4xl text-[#5b1ae6] mb-2">엘프 제트팩 피하기</h1>
+            <p class="text-gray-600 text-sm sm:text-base mb-5 leading-relaxed">
+                장애물을 피해 날아오르며 선물과 시계를 모아보세요!<br>
+                <span class="font-bold text-gray-800">방향키 / WASD / 마우스·터치 드래그</span>로 이동합니다.
+            </p>
+            <div class="grid grid-cols-3 gap-2 text-xs text-gray-700 bg-purple-50 p-3 rounded-2xl mb-6">
+                <div class="flex flex-col items-center gap-1">
+                    <span class="text-2xl">🎁</span>
+                    <span class="font-bold text-purple-700">선물 +250~1000<br>검은상자 +1200</span>
+                </div>
+                <div class="flex flex-col items-center gap-1">
+                    <span class="text-2xl">⏱️</span>
+                    <span class="font-bold text-amber-600">시계 +8초<br>눈꽃 +300</span>
+                </div>
+                <div class="flex flex-col items-center gap-1">
+                    <span class="text-2xl">💣</span>
+                    <span class="font-bold text-red-600">석탄 / 새<br>피하기!</span>
+                </div>
+            </div>
+            <button id="startBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-b from-[#ff5142] to-[#e02d1d] text-white font-jua text-2xl shadow-[0_5px_0_#9e1c10] active:translate-y-1 active:shadow-[0_1px_0_#9e1c10] transition-all cursor-pointer">
+                게임 시작하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 일시정지 오버레이 -->
+    <div id="pauseOverlay" class="fixed inset-0 hidden flex-col items-center justify-center bg-black/40 backdrop-blur-[2px] z-30 p-4">
+        <div class="bg-white rounded-3xl p-7 max-w-xs w-full text-center shadow-2xl border-4 border-[#ff4b3a]">
+            <h2 class="font-jua text-3xl text-[#ff4b3a] mb-5">일시정지</h2>
+            <button id="resumeBtn" class="w-full py-3 mb-3 rounded-2xl bg-[#6f2df5] text-white font-jua text-xl shadow-[0_4px_0_#4313a8] active:translate-y-1 active:shadow-[0_1px_0_#4313a8]">
+                계속하기
+            </button>
+            <button id="restartFromPauseBtn" class="w-full py-3 rounded-2xl bg-gray-200 text-gray-800 font-jua text-xl shadow-[0_4px_0_#b5b5b5] active:translate-y-1 active:shadow-[0_1px_0_#b5b5b5]">
+                다시 시작
+            </button>
+        </div>
+    </div>
+
+    <!-- 게임 오버 오버레이 -->
+    <div id="gameOverOverlay" class="fixed inset-0 hidden flex-col items-center justify-center bg-black/45 backdrop-blur-[3px] z-30 p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl border-4 border-[#6f2df5]">
+            <div id="gameOverEmoji" class="text-5xl mb-2">⏰</div>
+            <h2 id="gameOverTitle" class="font-jua text-3xl text-[#5b1ae6] mb-1">시간 종료!</h2>
+            <p id="gameOverReason" class="text-sm text-gray-500 mb-5">멋진 비행이었어요!</p>
+            
+            <div class="bg-purple-50 rounded-2xl p-4 mb-6 flex justify-around items-center">
+                <div>
+                    <div class="text-xs text-purple-600 font-bold">최종 점수</div>
+                    <div id="finalScore" class="font-jua text-3xl text-[#5b1ae6]">0</div>
+                </div>
+                <div class="w-[1px] h-10 bg-purple-200"></div>
+                <div>
+                    <div class="text-xs text-amber-600 font-bold">도달 레벨</div>
+                    <div id="finalLevel" class="font-jua text-3xl text-amber-500">1</div>
+                </div>
+                <div class="w-[1px] h-10 bg-purple-200"></div>
+                <div>
+                    <div class="text-xs text-pink-600 font-bold">최고 기록</div>
+                    <div id="bestScore" class="font-jua text-3xl text-pink-500">0</div>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-b from-[#ff5142] to-[#e02d1d] text-white font-jua text-2xl shadow-[0_5px_0_#9e1c10] active:translate-y-1 active:shadow-[0_1px_0_#9e1c10] transition-all cursor-pointer">
+                다시 도전하기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI 요소 참조
+        const timeDisplay = document.getElementById('timeDisplay');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const startOverlay = document.getElementById('startOverlay');
+        const pauseOverlay = document.getElementById('pauseOverlay');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const finalScoreEl = document.getElementById('finalScore');
+        const finalLevelEl = document.getElementById('finalLevel');
+        const bestScoreEl = document.getElementById('bestScore');
+        const gameOverTitle = document.getElementById('gameOverTitle');
+        const gameOverReason = document.getElementById('gameOverReason');
+        const gameOverEmoji = document.getElementById('gameOverEmoji');
+
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const resumeBtn = document.getElementById('resumeBtn');
+        const restartFromPauseBtn = document.getElementById('restartFromPauseBtn');
+        const homeBtn = document.getElementById('homeBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const soundOnIcon = document.getElementById('soundOnIcon');
+        const soundOffIcon = document.getElementById('soundOffIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const playIcon = document.getElementById('playIcon');
+
+        // 레벨별 배경 테마 (보라 -> 하늘 -> 노랑 -> 분홍)
+        const levelThemes = [
+            { bg: 'linear-gradient(180deg, #b39eff 0%, #a088ff 100%)', cloud: 'rgba(255,255,255,0.28)' },
+            { bg: 'linear-gradient(180deg, #87d2f5 0%, #99dcff 100%)', cloud: 'rgba(255,255,255,0.38)' },
+            { bg: 'linear-gradient(180deg, #f5d84e 0%, #f0c93d 100%)', cloud: 'rgba(255,255,255,0.25)' },
+            { bg: 'linear-gradient(180deg, #e8a75d 0%, #f48fb1 100%)', cloud: 'rgba(255,255,255,0.26)' }
+        ];
+
+        // 게임 상태 변수
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let gameState = 'start'; // 'start', 'playing', 'paused', 'gameover'
+        let score = 0;
+        let bestScore = Number(localStorage.getItem('santaJetpackBest') || 0);
+        let timeLeft = 45;
+        let elapsedTime = 0;
+        let level = 1;
+        let screenShake = 0;
+        let lastTime = 0;
+        let spawnTimer = 0;
+        let birdTimer = 2.5;
+
+        // 검은 상자 방해 효과 상태 (비둘기 구속 / 페인트볼)
+        let pigeonGrabTimer = 0;
+        let pigeonGrabY = 0;
+        let pigeonWing = 0;
+        let paintSplat = null;
+        let pigeonTrapChance = 0.5; // 초기 확률 50% (비둘기 vs 페인트볼 동적 보정용)
+        // 사운드 상태 (Tone.js)
+        let isMuted = true;
+        let synth = null;
+
+        function initSound() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0.1, release: 0.2 }
+                }).toDestination();
+            }
+        }
+
+        function playSound(type) {
+            if (isMuted || !synth) return;
+            try {
+                const now = Tone.now();
+                if (type === 'gift') {
+                    synth.triggerAttackRelease(['E5', 'G5'], '16n', now);
+                } else if (type === 'time') {
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '16n', now);
+                } else if (type === 'levelup') {
+                    synth.triggerAttackRelease(['C5', 'G5', 'C6'], '8n', now);
+                } else if (type === 'hit') {
+                    synth.triggerAttackRelease(['C3', 'D#3'], '8n', now);
+                } else if (type === 'scare') {
+                    synth.triggerAttackRelease(['F3', 'Ab3', 'C4'], '8n', now);
+                }
+            } catch (e) {
+                // 사운드 오류 무시
+            }
+        }
+
+        function triggerBlackBoxTrap() {
+            playSound('scare');
+            screenShake = 0.25;
+            // 동적 확률 판정 (발동된 효과는 -10%, 다른 효과는 +10%)
+            const isPigeonTrap = Math.random() < pigeonTrapChance;
+            if (isPigeonTrap) {
+                pigeonTrapChance = Math.max(0, pigeonTrapChance - 0.1);
+                // 1) 비둘기 두 마리가 현재 Y좌표에서 가로로만 움직이게 붙잡음 (4초)
+                pigeonGrabTimer = 4.0;
+                pigeonGrabY = player.y;
+                spawnFloatText(player.x, player.y - 45, '🕊️ 비둘기 구속! (가로만 이동)', '#ffee58');
+            } else {
+                pigeonTrapChance = Math.min(1, pigeonTrapChance + 0.1);
+                // 2) 페인트볼이 화면의 약 1/4을 가림 (4.5초)
+                const colors = ['#ff1744', '#d500f9', '#00e676', '#ff9100', '#2979ff'];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                const baseRadius = Math.sqrt((width * height) / (4 * Math.PI));
+                const cx = baseRadius * 0.8 + Math.random() * Math.max(20, width - baseRadius * 1.6);
+                const cy = baseRadius * 0.8 + Math.random() * Math.max(20, height - baseRadius * 1.6);
+                const drops = [];
+                for (let i = 0; i < 14; i++) {
+                    const angle = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+                    const dist = baseRadius * (0.65 + Math.random() * 0.55);
+                    drops.push({
+                        dx: Math.cos(angle) * dist,
+                        dy: Math.sin(angle) * dist,
+                        r: baseRadius * (0.14 + Math.random() * 0.18)
+                    });
+                }
+                paintSplat = {
+                    x: cx,
+                    y: cy,
+                    r: baseRadius,
+                    color,
+                    drops,
+                    timer: 4.5,
+                    maxTimer: 4.5
+                };
+                spawnFloatText(player.x, player.y - 45, '🎨 페인트볼 퍽! (시야 가림)', color);
+            }
+        }
+
+        function triggerJumpscare() {
+            if (!jumpscareOverlay) return;
+            playSound('scare');
+            screenShake = 0.55;
+            jumpscareOverlay.classList.remove('hidden');
+            jumpscareOverlay.classList.add('flex');
+            if (jumpscareTimer) clearTimeout(jumpscareTimer);
+            jumpscareTimer = setTimeout(() => {
+                jumpscareOverlay.classList.add('hidden');
+                jumpscareOverlay.classList.remove('flex');
+            }, 900);
+        }
+
+        // 플레이어(엘프 제트팩)
+        const player = {
+            x: width / 2,
+            y: height * 0.72,
+            vx: 0,
+            vy: 0,
+            speed: 440,
+            tilt: 0
+        };
+
+        // 입력 상태
+        const keys = {};
+        let isDragging = false;
+        let dragTargetX = null;
+        let dragTargetY = null;
+
+        // 오브젝트 배열
+        let clouds = [];
+        let items = [];
+        let birds = [];
+        let particles = [];
+        let floatTexts = [];
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            player.x = Math.max(40, Math.min(width - 40, player.x));
+            player.y = Math.max(90, Math.min(height - 70, player.y));
+        }
+
+        function initClouds() {
+            clouds = [];
+            for (let i = 0; i < 8; i++) {
+                clouds.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    scale: 0.6 + Math.random() * 0.9,
+                    speed: 25 + Math.random() * 35
+                });
+            }
+        }
+
+        function applyTheme() {
+            const theme = levelThemes[(level - 1) % levelThemes.length];
+            document.body.style.background = theme.bg;
+        }
+
+        function updateCountdown() {
+            const now = new Date();
+            let year = now.getFullYear();
+            let xmas = new Date(year, 11, 25, 0, 0, 0);
+            if (now > xmas) xmas = new Date(year + 1, 11, 25, 0, 0, 0);
+            const diff = Math.max(0, xmas - now);
+            const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+            const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
+            const m = Math.floor((diff / (1000 * 60)) % 60);
+            const s = Math.floor((diff / 1000) % 60);
+            document.getElementById('cdDays').textContent = String(d).padStart(2, '0');
+            document.getElementById('cdHours').textContent = String(h).padStart(2, '0');
+            document.getElementById('cdMins').textContent = String(m).padStart(2, '0');
+            document.getElementById('cdSecs').textContent = String(s).padStart(2, '0');
+        }
+
+        function formatTime(sec) {
+            const s = Math.max(0, Math.ceil(sec));
+            const m = Math.floor(s / 60);
+            const r = s % 60;
+            return `${m}:${String(r).padStart(2, '0')}`;
+        }
+
+        function updateHUD() {
+            timeDisplay.textContent = formatTime(timeLeft);
+            scoreDisplay.textContent = score.toLocaleString();
+            levelDisplay.textContent = level;
+        }
+
+        function resetGame() {
+            score = 0;
+            timeLeft = 45;
+            elapsedTime = 0;
+            level = 1;
+            screenShake = 0;
+            spawnTimer = 0;
+            birdTimer = 2.5;
+            pigeonGrabTimer = 0;
+            paintSplat = null;
+            pigeonTrapChance = 0.5;
+            items = [];
+            birds = [];
+            particles = [];
+            floatTexts = [];
+            player.x = width / 2;
+            player.y = height * 0.72;
+            player.tilt = 0;
+            applyTheme();
+            updateHUD();
+        }
+
+        function startGame() {
+            if (!isMuted && typeof Tone !== 'undefined') Tone.start();
+            initSound();
+            resetGame();
+            gameState = 'playing';
+            startOverlay.classList.add('hidden');
+            pauseOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            pauseIcon.classList.remove('hidden');
+            playIcon.classList.add('hidden');
+            lastTime = performance.now();
+        }
+
+        function togglePause() {
+            if (gameState === 'playing') {
+                gameState = 'paused';
+                pauseOverlay.classList.remove('hidden');
+                pauseOverlay.classList.add('flex');
+                pauseIcon.classList.add('hidden');
+                playIcon.classList.remove('hidden');
+            } else if (gameState === 'paused') {
+                gameState = 'playing';
+                pauseOverlay.classList.add('hidden');
+                pauseOverlay.classList.remove('flex');
+                pauseIcon.classList.remove('hidden');
+                playIcon.classList.add('hidden');
+                lastTime = performance.now();
+            }
+        }
+
+        function endGame() {
+            gameState = 'gameover';
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('santaJetpackBest', bestScore);
+            }
+            finalScoreEl.textContent = score.toLocaleString();
+            finalLevelEl.textContent = level;
+            bestScoreEl.textContent = bestScore.toLocaleString();
+            gameOverEmoji.textContent = score >= 10000 ? '🏆' : '⏰';
+            gameOverTitle.textContent = '시간 종료!';
+            gameOverReason.textContent = `레벨 ${level}까지 도달했어요!`;
+            gameOverOverlay.classList.remove('hidden');
+            gameOverOverlay.classList.add('flex');
+        }
+
+        function spawnParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 60 + Math.random() * 140;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd,
+                    r: 3 + Math.random() * 4,
+                    color,
+                    life: 0.5 + Math.random() * 0.3
+                });
+            }
+        }
+
+        function spawnFloatText(x, y, text, color = '#fff') {
+            floatTexts.push({
+                x, y,
+                text,
+                color,
+                life: 0.9
+            });
+        }
+
+        function spawnItem() {
+            const x = 45 + Math.random() * (width - 90);
+            const rand = Math.random();
+            const speedBonus = (level - 1) * 35;
+
+            if (rand < 0.44) {
+                // 낙하산 선물 상자 (점수 10배 상향 + 검은색 미스터리 상자)
+                const gifts = [
+                    { box: '#e53935', ribbon: '#ffd54f', w: 32, h: 30, pts: 500 },
+                    { box: '#fbc02d', ribbon: '#e53935', w: 34, h: 28, pts: 750 },
+                    { box: '#43a047', ribbon: '#ffee58', w: 24, h: 38, pts: 250 },
+                    { box: '#8e24aa', ribbon: '#00b0ff', w: 36, h: 32, pts: 1000 },
+                    { box: '#18181b', ribbon: '#ff1744', w: 34, h: 32, pts: 1200, isBlackGift: true }
+                ];
+                const g = gifts[Math.floor(Math.random() * gifts.length)];
+                items.push({
+                    type: 'gift',
+                    x, y: -70,
+                    vy: 95 + speedBonus + Math.random() * 25,
+                    sway: Math.random() * Math.PI * 2,
+                    r: 22,
+                    ...g
+                });
+            } else if (rand < 0.58) {
+                // 빨간 눈꽃 오너먼트 (보너스 아이템 +300점)
+                items.push({
+                    type: 'ornament',
+                    x, y: -40,
+                    vy: 115 + speedBonus + Math.random() * 30,
+                    sway: Math.random() * Math.PI * 2,
+                    r: 20,
+                    pts: 300
+                });
+            } else if (rand < 0.70) {
+                // 주황 젤리빈 (+150점)
+                items.push({
+                    type: 'bean',
+                    x, y: -35,
+                    vy: 125 + speedBonus + Math.random() * 30,
+                    sway: Math.random() * Math.PI * 2,
+                    r: 16,
+                    pts: 150
+                });
+            } else if (rand < 0.80) {
+                // 황금 스톱워치 (+8초)
+                items.push({
+                    type: 'stopwatch',
+                    x, y: -45,
+                    vy: 105 + speedBonus + Math.random() * 25,
+                    sway: Math.random() * Math.PI * 2,
+                    r: 22
+                });
+            } else {
+                // 석탄 덩어리 (장애물)
+                items.push({
+                    type: 'coal',
+                    x, y: -45,
+                    vy: 145 + speedBonus + Math.random() * 40,
+                    rot: Math.random() * Math.PI * 2,
+                    vrot: (Math.random() - 0.5) * 4,
+                    r: 19
+                });
+            }
+        }
+
+        function spawnBird() {
+            const fromLeft = Math.random() < 0.5;
+            const speed = (170 + (level - 1) * 45 + Math.random() * 40) * (fromLeft ? 1 : -1);
+            birds.push({
+                x: fromLeft ? -50 : width + 50,
+                y: 120 + Math.random() * (height - 260),
+                vx: speed,
+                wing: Math.random() * Math.PI * 2,
+                r: 22
+            });
+        }
+
+        function update(dt) {
+            if (gameState !== 'playing') return;
+
+            elapsedTime += dt;
+            timeLeft -= dt;
+
+            // 15초마다 레벨업
+            const newLevel = Math.floor(elapsedTime / 15) + 1;
+            if (newLevel > level) {
+                level = newLevel;
+                applyTheme();
+                playSound('levelup');
+                spawnFloatText(width / 2, height * 0.35, `LEVEL ${level}!`, '#ffee58');
+            }
+
+            if (timeLeft <= 0) {
+                timeLeft = 0;
+                updateHUD();
+                endGame();
+                return;
+            }
+
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - dt);
+            if (pigeonGrabTimer > 0) {
+                pigeonGrabTimer = Math.max(0, pigeonGrabTimer - dt);
+                pigeonWing += dt * 16;
+            }
+            if (paintSplat) {
+                paintSplat.timer -= dt;
+                if (paintSplat.timer <= 0) paintSplat = null;
+            }
+
+            // 플레이어 이동
+            let dx = 0, dy = 0;
+            if (keys['ArrowLeft'] || keys['KeyA']) dx -= 1;
+            if (keys['ArrowRight'] || keys['KeyD']) dx += 1;
+            if (pigeonGrabTimer <= 0) {
+                if (keys['ArrowUp'] || keys['KeyW']) dy -= 1;
+                if (keys['ArrowDown'] || keys['KeyS']) dy += 1;
+            }
+
+            if (dx !== 0 || dy !== 0) {
+                const len = Math.hypot(dx, dy);
+                player.x += (dx / len) * player.speed * dt;
+                if (pigeonGrabTimer <= 0) {
+                    player.y += (dy / len) * player.speed * dt;
+                }
+                player.tilt += (dx * 0.25 - player.tilt) * 10 * dt;
+            } else if (isDragging && dragTargetX !== null && dragTargetY !== null) {
+                const tdx = dragTargetX - player.x;
+                const tdy = dragTargetY - player.y;
+                player.x += tdx * Math.min(1, 14 * dt);
+                if (pigeonGrabTimer <= 0) {
+                    player.y += tdy * Math.min(1, 14 * dt);
+                }
+                player.tilt += (Math.max(-0.3, Math.min(0.3, tdx * 0.005)) - player.tilt) * 10 * dt;
+            } else {
+                player.tilt *= 0.9;
+            }
+
+            if (pigeonGrabTimer > 0) {
+                player.y = pigeonGrabY;
+            }
+
+            player.x = Math.max(35, Math.min(width - 35, player.x));
+            player.y = Math.max(95, Math.min(height - 70, player.y));
+
+            // 구름 이동
+            clouds.forEach(c => {
+                c.y += (c.speed + (level - 1) * 12) * dt;
+                if (c.y > height + 100) {
+                    c.y = -100;
+                    c.x = Math.random() * width;
+                }
+            });
+
+            // 아이템/장애물 생성
+            spawnTimer -= dt;
+            const spawnInterval = Math.max(0.32, 0.85 - (level - 1) * 0.08);
+            if (spawnTimer <= 0) {
+                spawnItem();
+                spawnTimer = spawnInterval;
+            }
+
+            // 새 생성
+            birdTimer -= dt;
+            const birdInterval = Math.max(1.4, 3.8 - (level - 1) * 0.35);
+            if (birdTimer <= 0) {
+                spawnBird();
+                birdTimer = birdInterval;
+            }
+
+            // 아이템 업데이트 및 충돌
+            for (let i = items.length - 1; i >= 0; i--) {
+                const it = items[i];
+                it.y += it.vy * dt;
+                if (it.sway !== undefined) {
+                    it.sway += dt * 2.5;
+                    it.x += Math.sin(it.sway) * 28 * dt;
+                }
+                if (it.vrot) it.rot += it.vrot * dt;
+
+                const dist = Math.hypot(player.x - it.x, player.y - it.y);
+                if (dist < it.r + 24) {
+                    if (it.type === 'gift') {
+                        if (it.isBlackGift) {
+                            // 레벨 1: 0%, 레벨 2: 10%, 레벨 3: 20% ... 최대 60%
+                            const trapChance = Math.min(0.6, (level - 1) * 0.1);
+                            if (Math.random() < trapChance) {
+                                triggerBlackBoxTrap();
+                                spawnParticles(it.x, it.y, '#000000', 14);
+                            } else {
+                                score += it.pts;
+                                playSound('gift');
+                                spawnParticles(it.x, it.y, '#27272a', 12);
+                                spawnFloatText(it.x, it.y, `+${it.pts}`, '#ffffff');
+                            }
+                        } else {
+                            score += it.pts;
+                            playSound('gift');
+                            spawnParticles(it.x, it.y, it.box, 10);
+                            spawnFloatText(it.x, it.y, `+${it.pts}`, '#ffffff');
+                        }
+                    } else if (it.type === 'ornament') {
+                        score += it.pts;
+                        playSound('gift');
+                        spawnParticles(it.x, it.y, '#ff5252', 12);
+                        spawnFloatText(it.x, it.y, `+${it.pts}`, '#ffeb3b');
+                    } else if (it.type === 'bean') {
+                        score += it.pts;
+                        playSound('gift');
+                        spawnParticles(it.x, it.y, '#ff7043', 8);
+                        spawnFloatText(it.x, it.y, `+${it.pts}`, '#ffd180');
+                    } else if (it.type === 'stopwatch') {
+                        timeLeft += 8;
+                        playSound('time');
+                        spawnParticles(it.x, it.y, '#ffd54f', 12);
+                        spawnFloatText(it.x, it.y, '+00:08', '#ffff8d');
+                    } else if (it.type === 'coal') {
+                        timeLeft = Math.max(0, timeLeft - 5);
+                        screenShake = 0.28;
+                        playSound('hit');
+                        spawnParticles(it.x, it.y, '#424242', 14);
+                        spawnFloatText(it.x, it.y, '-5초', '#ff5252');
+                    }
+                    items.splice(i, 1);
+                    continue;
+                }
+
+                if (it.y > height + 80) items.splice(i, 1);
+            }
+
+            // 새 업데이트 및 충돌
+            for (let i = birds.length - 1; i >= 0; i--) {
+                const b = birds[i];
+                b.x += b.vx * dt;
+                b.wing += dt * 12;
+
+                const dist = Math.hypot(player.x - b.x, player.y - b.y);
+                if (dist < b.r + 22) {
+                    timeLeft = Math.max(0, timeLeft - 5);
+                    screenShake = 0.28;
+                    playSound('hit');
+                    spawnParticles(b.x, b.y, '#ffffff', 12);
+                    spawnFloatText(b.x, b.y, '-5초', '#ff5252');
+                    birds.splice(i, 1);
+                    continue;
+                }
+
+                if (b.x < -90 || b.x > width + 90) birds.splice(i, 1);
+            }
+
+            // 파티클
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // 플로팅 텍스트
+            for (let i = floatTexts.length - 1; i >= 0; i--) {
+                const f = floatTexts[i];
+                f.y -= 55 * dt;
+                f.life -= dt;
+                if (f.life <= 0) floatTexts.splice(i, 1);
+            }
+
+            updateHUD();
+        }
+
+        function drawCloud(c, color) {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            ctx.scale(c.scale, c.scale);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(0, 0, 28, 0, Math.PI * 2);
+            ctx.arc(-26, 8, 20, 0, Math.PI * 2);
+            ctx.arc(26, 8, 22, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawElf(x, y, tilt) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(tilt);
+
+            // 제트팩 화염
+            const flameH = 26 + Math.random() * 16;
+            ctx.fillStyle = '#ff9800';
+            ctx.beginPath();
+            ctx.moveTo(-10, 24);
+            ctx.lineTo(10, 24);
+            ctx.lineTo(0, 24 + flameH);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#ffee58';
+            ctx.beginPath();
+            ctx.moveTo(-5, 24);
+            ctx.lineTo(5, 24);
+            ctx.lineTo(0, 24 + flameH * 0.65);
+            ctx.closePath();
+            ctx.fill();
+
+            // 다리 & 엘프 신발
+            ctx.fillStyle = '#29b6f6';
+            ctx.fillRect(-11, 14, 7, 18);
+            ctx.fillRect(4, 14, 7, 18);
+            ctx.fillStyle = '#111';
+            ctx.beginPath();
+            ctx.ellipse(-9, 34, 8, 4, -0.2, 0, Math.PI * 2);
+            ctx.ellipse(9, 34, 8, 4, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 제트팩 날개 & 몸통
+            ctx.fillStyle = '#bdbdbd';
+            ctx.fillRect(-26, 0, 52, 6);
+            ctx.fillStyle = '#757575';
+            ctx.fillRect(-14, -6, 28, 26);
+            ctx.fillStyle = '#424242';
+            ctx.fillRect(-14, 5, 28, 4);
+
+            // 머리 & 머리카락
+            ctx.fillStyle = '#3e2723';
+            ctx.beginPath();
+            ctx.arc(0, -18, 16, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 파란 산타 모자
+            ctx.fillStyle = '#2196f3';
+            ctx.beginPath();
+            ctx.moveTo(-17, -22);
+            ctx.lineTo(17, -22);
+            ctx.lineTo(0, -48);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-18, -24, 36, 7);
+            ctx.beginPath();
+            ctx.arc(0, -49, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawItem(it) {
+            ctx.save();
+            ctx.translate(it.x, it.y);
+
+            if (it.type === 'gift') {
+                // 낙하산 줄
+                ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-18, -24); ctx.lineTo(-it.w / 2, -it.h / 2);
+                ctx.moveTo(18, -24); ctx.lineTo(it.w / 2, -it.h / 2);
+                ctx.moveTo(0, -24); ctx.lineTo(0, -it.h / 2);
+                ctx.stroke();
+                // 낙하산 캐노피
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(0, -24, 19, Math.PI, 0);
+                ctx.closePath();
+                ctx.fill();
+                // 상자
+                ctx.fillStyle = it.box;
+                ctx.fillRect(-it.w / 2, -it.h / 2, it.w, it.h);
+                // 리본
+                ctx.fillStyle = it.ribbon;
+                ctx.fillRect(-3, -it.h / 2, 6, it.h);
+                ctx.fillRect(-it.w / 2, -3, it.w, 6);
+            } else if (it.type === 'ornament') {
+                // 고리
+                ctx.strokeStyle = '#cfd8dc';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-4, -22, 8, 6);
+                // 빨간 눈꽃 오너먼트
+                ctx.fillStyle = '#e53935';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 19, 13, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('***', 0, 1);
+            } else if (it.type === 'bean') {
+                ctx.rotate(0.5);
+                ctx.fillStyle = '#ff7043';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(255,255,255,0.45)';
+                ctx.beginPath();
+                ctx.ellipse(-3, -2, 5, 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (it.type === 'stopwatch') {
+                ctx.strokeStyle = '#ffd54f';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 2, 18, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.fillStyle = '#e0f7fa';
+                ctx.fill();
+                ctx.fillStyle = '#ffd54f';
+                ctx.fillRect(-4, -21, 8, 5);
+                // 시계 바늘
+                ctx.strokeStyle = '#37474f';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(0, 2);
+                ctx.lineTo(7, -5);
+                ctx.moveTo(0, 2);
+                ctx.lineTo(6, 9);
+                ctx.stroke();
+            } else if (it.type === 'coal') {
+                ctx.rotate(it.rot);
+                ctx.fillStyle = '#37474f';
+                ctx.beginPath();
+                ctx.moveTo(-16, -6);
+                ctx.lineTo(-4, -18);
+                ctx.lineTo(14, -12);
+                ctx.lineTo(18, 6);
+                ctx.lineTo(4, 17);
+                ctx.lineTo(-14, 12);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = '#546e7a';
+                ctx.beginPath();
+                ctx.arc(-4, -5, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function drawBird(b) {
+            ctx.save();
+            ctx.translate(b.x, b.y);
+            if (b.vx < 0) ctx.scale(-1, 1);
+
+            const wingY = Math.sin(b.wing) * 12;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 20, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(-6, -2);
+            ctx.lineTo(10, -2);
+            ctx.lineTo(-2, -16 + wingY);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#ffca28';
+            ctx.beginPath();
+            ctx.moveTo(19, -2);
+            ctx.lineTo(28, 1);
+            ctx.lineTo(19, 4);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#212121';
+            ctx.beginPath();
+            ctx.arc(13, -2, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, width, height);
+
+            ctx.save();
+            if (screenShake > 0) {
+                const mag = screenShake * 18;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            // 배경 큰 레벨 숫자 워터마크
+            ctx.fillStyle = 'rgba(255,255,255,0.12)';
+            ctx.font = `900 ${Math.min(width, height) * 0.45}px 'Jua', sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(level, width / 2, height * 0.28);
+
+            const theme = levelThemes[(level - 1) % levelThemes.length];
+            clouds.forEach(c => drawCloud(c, theme.cloud));
+
+            items.forEach(drawItem);
+            birds.forEach(drawBird);
+            drawElf(player.x, player.y, player.tilt);
+
+            // 비둘기 두 마리가 플레이어 양옆을 잡고 있는 모습
+            if (pigeonGrabTimer > 0) {
+                drawBird({ x: player.x - 42, y: player.y - 6, vx: 1, wing: pigeonWing });
+                drawBird({ x: player.x + 42, y: player.y - 6, vx: -1, wing: pigeonWing + 1.2 });
+            }
+
+            particles.forEach(p => {
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // 페인트볼 시야 가리기 (화면의 약 1/4 면적)
+            if (paintSplat) {
+                const alpha = Math.min(0.95, paintSplat.timer / 1.2);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = paintSplat.color;
+                ctx.beginPath();
+                ctx.arc(paintSplat.x, paintSplat.y, paintSplat.r, 0, Math.PI * 2);
+                ctx.fill();
+                paintSplat.drops.forEach(d => {
+                    ctx.beginPath();
+                    ctx.arc(paintSplat.x + d.dx, paintSplat.y + d.dy, d.r, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                ctx.restore();
+            }
+
+            ctx.font = `700 22px 'Jua', sans-serif`;
+            ctx.textAlign = 'center';
+            floatTexts.forEach(f => {
+                ctx.globalAlpha = Math.max(0, f.life);
+                ctx.fillStyle = f.color;
+                ctx.fillText(f.text, f.x, f.y);
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 이벤트 리스너
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('keydown', e => { keys[e.code] = true; });
+        window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+        // PC 마우스 및 포인터 조작
+        canvas.addEventListener('pointerdown', e => {
+            if (e.pointerType === 'touch') return; // 터치는 아래 전용 이벤트에서 처리
+            isDragging = true;
+            dragTargetX = e.clientX;
+            dragTargetY = e.clientY;
+        });
+        window.addEventListener('pointermove', e => {
+            if (e.pointerType === 'touch') return;
+            if (isDragging) {
+                dragTargetX = e.clientX;
+                dragTargetY = e.clientY;
+            }
+        });
+        window.addEventListener('pointerup', e => {
+            if (e.pointerType === 'touch') return;
+            isDragging = false;
+        });
+
+        // 모바일 터치 전용 조작 (손가락에 캐릭터가 가려지지 않도록 55px 위를 조준)
+        const TOUCH_OFFSET_Y = 55;
+        canvas.addEventListener('touchstart', e => {
+            if (e.touches.length > 0) {
+                e.preventDefault();
+                isDragging = true;
+                dragTargetX = e.touches[0].clientX;
+                dragTargetY = e.touches[0].clientY - TOUCH_OFFSET_Y;
+            }
+        }, { passive: false });
+        canvas.addEventListener('touchmove', e => {
+            if (isDragging && e.touches.length > 0) {
+                e.preventDefault();
+                dragTargetX = e.touches[0].clientX;
+                dragTargetY = e.touches[0].clientY - TOUCH_OFFSET_Y;
+            }
+        }, { passive: false });
+        window.addEventListener('touchend', () => {
+            isDragging = false;
+        });
+        window.addEventListener('touchcancel', () => {
+            isDragging = false;
+        });
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        restartFromPauseBtn.addEventListener('click', startGame);
+        resumeBtn.addEventListener('click', togglePause);
+        pauseBtn.addEventListener('click', togglePause);
+        homeBtn.addEventListener('click', () => {
+            gameState = 'start';
+            startOverlay.classList.remove('hidden');
+            pauseOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+        });
+        muteBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            soundOnIcon.classList.toggle('hidden', isMuted);
+            soundOffIcon.classList.toggle('hidden', !isMuted);
+            if (!isMuted && typeof Tone !== 'undefined') {
+                Tone.start();
+                initSound();
+            }
+        });
+
+        window.onload = function () {
+            resizeCanvas();
+            initClouds();
+            applyTheme();
+            updateCountdown();
+            setInterval(updateCountdown, 1000);
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
